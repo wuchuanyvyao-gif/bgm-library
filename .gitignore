@@ -1,0 +1,13 @@
+# 音频文件不入库：素材来源许可禁止原样再分发或作为素材库提供
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.aac
+*.ogg
+音乐文件/
+# 生成物与临时文件
+_build/
+*.tmp
+Thumbs.db
+desktop.ini
