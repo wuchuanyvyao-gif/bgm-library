@@ -272,42 +272,58 @@ var grid = document.getElementById('grid');
 var cards = [], cur = -1, retryT = null, curEl = null;
 var FEELV = {};
 /* ---------- 秒开：预热池 ---------- */
-var pool = {}, inflight = 0, waitq = [], warmed = {};
+var pool = {}, warmed = {}, curSrc = '';
+var qLocal = [], qRemote = [], inLocal = 0, inRemote = 0;
 function warm(src, priority) {
-  if (!src || warmed[src] || curSrc === src) return;
+  if (!src || pool[src] || curSrc === src) return;
+  var local = src.indexOf('audio/') === 0;
+  var q = local ? qLocal : qRemote;
+  if (warmed[src] && q.indexOf(src) < 0) return;
   warmed[src] = 1;
-  if (inflight >= 3) { if (priority) waitq.unshift(src); else waitq.push(src); return; }
-  inflight++;
+  if (priority) q.unshift(src); else q.push(src);
+  if (local) drainLocal(); else drainRemote();
+}
+function mk(src, cb) {
   var a = new Audio();
   a.preload = 'auto';
-  a.addEventListener('canplay', function () { inflight--; pool[src] = a; drain(); }, { once: true });
-  a.addEventListener('error', function () { inflight--; warmed[src] = 0; drain(); }, { once: true });
+  a.addEventListener('canplay', function () { pool[src] = a; cb(); }, { once: true });
+  a.addEventListener('error', function () { warmed[src] = 0; cb(); }, { once: true });
   a.src = src;
-  try { a.load(); } catch (e) { inflight--; }
+  try { a.load(); } catch (e) { cb(); }
 }
-function drain() {
-  if (curEl && !curEl.paused) { setTimeout(drain, 1200); return; }   // 播放中不抢占
-  while (waitq.length && inflight < 3) {
-    var s = waitq.shift();
-    warmed[s] = 0;
-    warm(s);
-    if (inflight >= 3) return;
+/* 同源（自家托管）通道：并发 4，播放在播时让路 */
+function drainLocal() {
+  if (curEl && !curEl.paused) { setTimeout(drainLocal, 1200); return; }
+  while (qLocal.length && inLocal < 4) {
+    var s = qLocal.shift();
+    if (pool[s]) continue;
+    inLocal++;
+    mk(s, function () { inLocal--; drainLocal(); });
   }
 }
-/* 只抓开头 400KB：够立刻出声，比整首快十几倍（服务器支持 Range） */
+/* 远程（原站流式）通道：并发 2，永远给同源和播放让路 */
+function drainRemote() {
+  if (qLocal.length || (curEl && !curEl.paused)) { setTimeout(drainRemote, 1500); return; }
+  while (qRemote.length && inRemote < 2) {
+    var s = qRemote.shift();
+    if (pool[s]) continue;
+    inRemote++;
+    mk(s, function () { inRemote--; drainRemote(); });
+  }
+}
+/* 只抓开头 400KB：供远程流式曲目尽快起播（跨域只能 no-cors） */
 var headQ = [], headBusy = 0, headDone = {};
 function warmHead(src, priority) {
-  if (!src || headDone[src]) return;
+  if (!src || headDone[src] || src.indexOf('audio/') === 0) return;
   headDone[src] = 1;
   if (priority) headQ.unshift(src); else headQ.push(src);
   pumpHead();
 }
 function pumpHead() {
-  // 正在播歌时不抢占带宽，等播完再继续预热
-  if (curEl && !curEl.paused) { setTimeout(pumpHead, 1500); return; }
-  while (headBusy < 3 && headQ.length) {
+  if (curEl && !curEl.paused) { setTimeout(pumpHead, 2000); return; }
+  if (qLocal.length) { setTimeout(pumpHead, 1500); return; }
+  while (headBusy < 2 && headQ.length) {
     var s = headQ.shift();
-    if (s.indexOf('audio/') === 0) continue;          // 自家仓库交给 warm() 整首预热
     headBusy++;
     fetch(s, { mode: 'no-cors', headers: { Range: 'bytes=0-400000' } })
       .catch(function () { headDone[s] = 0; })
@@ -407,6 +423,9 @@ function render() {
   document.getElementById('more').textContent = '再往下看点（还有 ' + Math.max(0, all.length - state.shown) + ' 首）';
   document.getElementById('ctx').textContent = ctxText(all.length);
   window.__view = view;
+  // 切换分类时清掉上一组的预热队列，避免慢速远程任务堵住新的同源任务
+  qLocal.length = 0; qRemote.length = 0; headQ.length = 0;
+  for (var kk in warmed) { if (!pool[kk]) warmed[kk] = 0; }
   // 可见优先预热：自家托管的整首预载（点了就响），线上流式的只抓开头
   if (window.__io) window.__io.disconnect();
   window.__io = new IntersectionObserver(function (ents) {
@@ -419,12 +438,12 @@ function render() {
     });
   }, { rootMargin: '300px 0px' });
   cards.forEach(function (c) { window.__io.observe(c); });
-  for (var h = 0; h < Math.min(view.length, 6); h++) {
+  for (var h = 0; h < Math.min(view.length, 8); h++) {
     var s0 = view[h].src;
     if (s0.indexOf('audio/') === 0) warm(s0, true); else warmHead(s0, true);
   }
-  // 托管组的文件小、同源，直接把首屏整批预载
-  if (state.group === 'BACKUP') { for (var b = 0; b < Math.min(view.length, 12); b++) warm(view[b].src, true); }
+  // 托管组文件小、同源：首屏整批预载
+  if (state.group === 'BACKUP') { for (var b = 0; b < Math.min(view.length, 16); b++) warm(view[b].src, true); }
 }
 function ctxText(n) {
   if (state.group === 'BACKUP') return '仓库备份：已下载进 GitHub 的 ' + BACKUP.length + ' 首，离线也能听（本地文件，不走网络）。';
