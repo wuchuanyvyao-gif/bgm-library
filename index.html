@@ -512,14 +512,6 @@ function render() {
   // 托管组文件小、同源：首屏整批预载
   if (state.group === 'BACKUP') { for (var b = 0; b < Math.min(view.length, 16); b++) warm(view[b].src, true); }
 }
-function currentRadioList() {
-  var list = listFor();
-  if (!list.length) {
-    state.cat = 'all';
-    list = listFor();
-  }
-  return list;
-}
 function updateTurntable(x, status) {
   var unit = document.getElementById('turntable');
   if (!unit) return;
@@ -544,46 +536,6 @@ function updateTurntable(x, status) {
   var prog = document.getElementById('tt-progress');
   prog.style.width = curEl && curEl.duration ? (curEl.currentTime / curEl.duration * 100) + '%' : '0%';
 }
-function refreshRadioList(reset) {
-  var next = listFor();
-  var oldSrc = ttCurrent && ttCurrent.src;
-  ttList = next;
-  var found = oldSrc ? ttList.findIndex(function (x) { return x.src === oldSrc; }) : -1;
-  if (reset || found < 0) ttIndex = ttList.length ? 0 : -1;
-  else ttIndex = found;
-  updateTurntable(ttList[ttIndex] || null, state.group === 'BACKUP' ? '仓库备份 · 已托管' : '当前分类唱片');
-}
-function selectTurntable(index, shouldPlay) {
-  if (!ttList.length) refreshRadioList(true);
-  if (!ttList.length) return;
-  ttIndex = (index + ttList.length) % ttList.length;
-  var x = ttList[ttIndex]; ttCurrent = x;
-  updateTurntable(x, '换到这张唱片');
-  if (shouldPlay) {
-    var card = cards.find(function (c) { return c.getAttribute('data-src') === x.src; });
-    if (card) play(x, card, true); else playStandalone(x, true);
-  }
-}
-function turntableSelect(delta) {
-  if (!ttList.length) refreshRadioList(true);
-  if (ttIndex < 0) ttIndex = 0;
-  selectTurntable(ttIndex + delta, true);
-}
-function turntableToggle() {
-  if (curEl && !curEl.paused) {
-    curEl.pause();
-    if (cur >= 0) setPlay(cards[cur], false);
-    updateTurntable(ttCurrent, '暂停中');
-    document.getElementById('dn').textContent = '暂停了';
-    return;
-  }
-  if (curEl && ttCurrent) {
-    curEl.play().then(function () { updateTurntable(ttCurrent, '正在转'); }).catch(function () { toast('再点一下试试'); });
-    return;
-  }
-  if (!ttList.length) refreshRadioList(true);
-  if (ttList.length) selectTurntable(Math.max(0, ttIndex), true);
-}
 function ctxText(n) {
   if (state.group === 'BACKUP') return '仓库备份：已下载进 GitHub 的 ' + BACKUP.length + ' 首，离线也能听（本地文件，不走网络）。';
   var g = GROUPS.find(function (x) { return x.id === state.group; }) || {};
@@ -604,7 +556,11 @@ function playStandalone(x, shouldPlay) {
 }
 function currentRadioList() {
   var l = listFor();
-  return l.length ? l : [];
+  if (!l.length && state.cat !== 'all') {
+    state.cat = 'all';
+    l = listFor();
+  }
+  return l;
 }
 function refreshRadioList(reset) {
   ttList = currentRadioList();
@@ -640,6 +596,13 @@ function nextTurntable(delta, playNow) {
     var card = cards.find(function (c) { return c.getAttribute('data-src') === x.src; });
     if (card) play(x, card, true); else playStandalone(x, true);
   }
+}
+function turntableSelect(delta) {
+  nextTurntable(delta, true);
+}
+function syncTurntable(x, status) {
+  if (x) ttCurrent = x;
+  updateTurntable(ttCurrent, status);
 }
 function turntableToggle() {
   if (curEl && !curEl.paused) { curEl.pause(); if (cur >= 0 && cards[cur]) setPlay(cards[cur], false); updateTurntable(ttCurrent, '暂停中'); document.getElementById('dn').textContent = '暂停了'; return; }
@@ -798,16 +761,12 @@ document.getElementById('annx').onclick = function () { document.getElementById(
 var TAGS = ['随便点，反正不要钱。', '没 BGM 的片子，像没加芋泥的奶茶。', '这曲子配什么都行，配甲方也行。', '压迫感拉满，适合大佬从电梯里走出来。', '剪到一半没灵感？先听三首再说。'];
 var FUN = ['今天适合剪：{c}，试试《{t}》，燃起来。', '抽到「{c}」！配《{t}》直接开剪。', '命里有时终须有：{c} × 《{t}》。', '电台建议：{c}，底乐用《{t}》。'];
 function syncTurntableAuto() {
-  var b = document.getElementById('tt-auto');
-  b.classList.toggle('on', autoAdvance);
-  b.setAttribute('aria-pressed', autoAdvance ? 'true' : 'false');
-  b.textContent = autoAdvance ? '自动切歌 ON' : '自动切歌 OFF';
-  document.getElementById('tt-hint').textContent = autoAdvance ? '播完自动接下一首 · 可随时手动切歌' : '自动切歌已关 · 你手动挑下一首';
+  setAutoAdvance(autoAdvance);
 }
-document.getElementById('tt-prev').addEventListener('click', function () { turntableSelect(-1, true); });
-document.getElementById('tt-next').addEventListener('click', function () { turntableSelect(1, true); });
+document.getElementById('tt-prev').addEventListener('click', function () { turntableSelect(-1); });
+document.getElementById('tt-next').addEventListener('click', function () { turntableSelect(1); });
 document.getElementById('tt-toggle').addEventListener('click', turntableToggle);
-document.getElementById('tt-auto').addEventListener('click', function () { autoAdvance = !autoAdvance; syncTurntableAuto(); });
+document.getElementById('tt-auto').addEventListener('click', function () { setAutoAdvance(!autoAdvance); });
 document.getElementById('lucky').onclick = function () {
   var cids = Object.keys(CATS);
   var cid = cids[Math.floor(Math.random() * cids.length)];
