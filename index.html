@@ -29,6 +29,17 @@ nav a:hover{color:#fff}
 nav a.on{color:#fff;border-bottom:2px solid var(--acc);padding-bottom:3px}
 .hero{padding:54px 0 24px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:32px;align-items:center}
 .hero-copy{min-width:0}
+.hero-cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px}
+.hc{position:relative;border:1px solid var(--line);border-radius:14px;padding:12px 13px;text-align:left;
+background:linear-gradient(160deg,rgba(255,255,255,.045),rgba(255,255,255,.012));transition:border-color .18s,transform .18s}
+.hc:hover{border-color:var(--acc-line);transform:translateY(-2px)}
+.hc.on{border-color:var(--acc-line);background:var(--acc-soft)}
+.hc b{display:block;font-size:14px;font-weight:600;margin-bottom:3px}
+.hc span{font-size:11px;color:var(--dim);display:block;line-height:1.4}
+.hc em{position:absolute;top:11px;right:12px;font-style:normal;font-size:11px;color:var(--acc)}
+.hc-kw{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}
+.hc-kw .chip{cursor:pointer}
+.hero-stats{margin-top:12px;font-size:12px;color:var(--dim)}
 .turntable{--disc:#8b5cf6;position:relative;background:radial-gradient(120% 100% at 10% 0%,rgba(183,139,255,.12),transparent 58%),linear-gradient(145deg,#111114,#09090b);border:1px solid var(--line2);border-radius:22px;padding:18px;min-height:330px;overflow:hidden}
 .tt-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 .tt-lamp{display:flex;align-items:center;gap:6px}.tt-lamp i{width:6px;height:6px;border-radius:50%;background:#555}
@@ -200,20 +211,8 @@ body.abstract .cover{filter:hue-rotate(25deg) saturate(1.3)}
 <main id="top"><div class="wrap">
   <section class="hero">
     <div class="hero-copy">
-      <div class="eyebrow">芋泥啵啵电台 · 108 个细分品类</div>
-      <h1>剪片缺 BGM？<br><em>按题材</em>直接翻</h1>
-      <p class="lead">短剧、样片、高燃混剪、各类剧、传统行业——都分好类了，点一下就听。</p>
-      <div class="stats">
-        <div class="stat"><b>108</b><span>细分品类</span></div>
-        <div class="stat"><b>864</b><span>曲目位次</span></div>
-        <div class="stat"><b>437</b><span>去重曲目</span></div>
-        <div class="stat"><b>29</b><span>仓库备份（可离线）</span></div>
-      </div>
-      <div class="funbar">
-        <button id="lucky">🎲 今天剪什么</button>
-        <button id="abstract" class="odd">🌀 抽象一下</button>
-        <span id="funless">随便点，反正不要钱。</span>
-      </div>
+      <div class="hero-cats" id="heroCats"></div>
+      <p class="hero-stats" id="heroStats"></p>
     </div>
     <aside class="turntable" id="turntable" aria-label="电台唱片机">
       <div class="tt-head"><span>芋泥啵啵 · ON AIR</span><span class="tt-lamp"><i></i><span id="tt-status">待机中</span></span></div>
@@ -772,39 +771,53 @@ document.getElementById('playall').onclick = function () { if (window.__view.len
 document.getElementById('stopall').onclick = function () { if (curEl) curEl.pause(); cur = -1; cards.forEach(function (c) { setPlay(c, false); c.classList.remove('buf'); }); document.getElementById('dn').textContent = '停了'; };
 document.getElementById('annx').onclick = function () { document.getElementById('ann').classList.add('hidden'); };
 
-/* 好玩的两个按钮 */
-var TAGS = ['随便点，反正不要钱。', '没 BGM 的片子，像没加芋泥的奶茶。', '这曲子配什么都行，配甲方也行。', '压迫感拉满，适合大佬从电梯里走出来。', '剪到一半没灵感？先听三首再说。'];
-var FUN = ['今天适合剪：{c}，试试《{t}》，燃起来。', '抽到「{c}」！配《{t}》直接开剪。', '命里有时终须有：{c} × 《{t}》。', '电台建议：{c}，底乐用《{t}》。'];
-function syncTurntableAuto() {
-  setAutoAdvance(autoAdvance);
+/* 首屏分类入口：直接点分类，唱片跟着换 */
+function gotoGroup(gid) {
+  state.group = gid; state.cat = 'all'; state.shown = 120;
+  refreshRadioList(true); renderSB(); renderCats(); render(); renderHeroCats();
+  var g = GROUPS.find(function (v) { return v.id === gid; });
+  var hint = document.getElementById('tt-hint');
+  if (hint) { hint.dataset.custom = '1'; hint.textContent = g ? ('唱片换成「' + g.n + '」台 · ' + g.cats.length + ' 个细分风格') : '整个电台都在唱片筒里'; }
+}
+function gotoCat(cid) {
+  var c = CATS[cid]; if (!c) return;
+  var g = GROUPS.find(function (v) { return v.cats.indexOf(cid) > -1; });
+  if (g) state.group = g.id;
+  state.cat = cid; state.shown = 120;
+  refreshRadioList(true); renderSB(); renderCats(); render(); renderHeroCats();
+  document.querySelectorAll('#catchips .chip').forEach(function (x) {
+    x.classList.toggle('on', x.getAttribute('data-c') === cid);
+  });
+  var hint = document.getElementById('tt-hint');
+  if (hint) { hint.dataset.custom = '1'; hint.textContent = '唱片换成「' + c.n + '」专属款 · ' + c.t.length + ' 首'; }
+}
+var HOT_CATS = ['高燃 · 爽点爆发', '压迫感 · 大佬出场', '反转 · 打脸时刻', '古装权谋', '婚礼样片 · 仪式', '国风古风', '赛博朋克', '企业形象宣传片'];
+function renderHeroCats() {
+  var box = document.getElementById('heroCats');
+  if (!box) return;
+  var html = GROUPS.map(function (g) {
+    var n = g.cats.reduce(function (a, c) { return a + CATS[c].t.length; }, 0);
+    return '<button class="hc' + (state.group === g.id && state.cat === 'all' ? ' on' : '') + '" data-hg="' + g.id + '">'
+      + '<em>' + n + '</em><b>' + esc(g.n) + '</b><span>' + esc(g.cats.length + ' 个细分风格') + '</span></button>';
+  }).join('');
+  var kw = HOT_CATS.map(function (name) {
+    var cid = Object.keys(CATS).find(function (k) { return CATS[k].n === name; });
+    if (!cid) return '';
+    return '<button class="chip' + (state.cat === cid ? ' on' : '') + '" data-hc="' + cid + '">' + esc(CATS[cid].n) + '</button>';
+  }).join('');
+  box.innerHTML = html + '<div class="hc-kw" style="grid-column:1/-1">' + kw + '</div>';
+  box.querySelectorAll('[data-hg]').forEach(function (b) { b.onclick = function () { gotoGroup(b.getAttribute('data-hg')); }; });
+  box.querySelectorAll('[data-hc]').forEach(function (b) { b.onclick = function () { gotoCat(b.getAttribute('data-hc')); }; });
+  var st = document.getElementById('heroStats');
+  if (st) st.textContent = '108 个细分品类 · 864 首位次 · 437 首去重 · 29 首已备份进仓库';
 }
 document.getElementById('tt-prev').addEventListener('click', function () { turntableSelect(-1); });
 document.getElementById('tt-next').addEventListener('click', function () { turntableSelect(1); });
 document.getElementById('tt-toggle').addEventListener('click', turntableToggle);
 document.getElementById('tt-auto').addEventListener('click', function () { setAutoAdvance(!autoAdvance); });
-document.getElementById('lucky').onclick = function () {
-  var cids = Object.keys(CATS);
-  var cid = cids[Math.floor(Math.random() * cids.length)];
-  var c = CATS[cid];
-  var t = c.t[Math.floor(Math.random() * c.t.length)];
-  var g = c && GROUPS.find(function (x) { return x.cats.indexOf(cid) > -1; });
-  state.group = g.id; state.cat = cid; state.shown = 120;
-  renderSB(); renderCats(); render();
-  var i = (window.__view || []).findIndex(function (x) { return x.title === t.t && x.cat === cid; });
-  if (i >= 0) play(window.__view[i], cards[i]);
-  document.getElementById('funless').textContent = FUN[Math.floor(Math.random() * FUN.length)]
-    .replace('{c}', c.n).replace('{t}', t.t);
-  toast('给电台抽了一签：' + c.n);
-};
+document.getElementById('lucky') && (document.getElementById('lucky').onclick = function () {});
 var odd = 0;
-document.getElementById('abstract').onclick = function () {
-  document.body.classList.add('abstract');
-  odd = (odd + 1) % TAGS.length;
-  document.getElementById('funless').textContent = TAGS[odd];
-  document.getElementById('anntag').textContent = '· ' + TAGS[(odd + 2) % TAGS.length];
-  setTimeout(function () { document.body.classList.remove('abstract'); }, 1100);
-  toast('抽象模式：已加载 ' + (odd + 1) + ' 层');
-};
+document.getElementById('abstract') && (document.getElementById('abstract').onclick = function () {});
 
 /* 详情弹层 */
 var modal = document.getElementById('modal'), mcur = null;
@@ -831,7 +844,7 @@ document.getElementById('mcopy').onclick = function () { if (mcur) copy(mcur.att
 document.getElementById('mlink').onclick = function () { if (mcur) copy(mcur.src, '已复制直链'); };
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') modal.classList.remove('on'); });
 
-renderSB(); renderCats(); renderFeels(); render(); refreshRadioList(true); syncTurntableAuto();
+renderSB(); renderCats(); renderFeels(); render(); refreshRadioList(true); setAutoAdvance(autoAdvance); renderHeroCats();
 /* 深链接：nav.html 点某类 -> ?cat=42 或 #c42 直接选中 */
 (function () {
   var m = location.search.match(/[?&]cat=(\d+)/) || location.hash.match(/#c(\d+)/);
