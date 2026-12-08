@@ -483,6 +483,13 @@ function render() {
   document.getElementById('more').textContent = '再往下看点（还有 ' + Math.max(0, all.length - state.shown) + ' 首）';
   document.getElementById('ctx').textContent = ctxText(all.length);
   window.__view = view;
+  if (state.cat !== 'all') {
+    ttList = all.slice();
+    var keep = ttCurrent ? ttList.findIndex(function (x) { return x.src === ttCurrent.src; }) : -1;
+    ttIndex = keep >= 0 ? keep : (ttList.length ? 0 : -1);
+    ttCurrent = ttIndex >= 0 ? ttList[ttIndex] : null;
+    updateTurntable(ttCurrent, '唱片换成当前细分风格');
+  }
   // 切换分类时清掉上一组的预热队列，避免慢速远程任务堵住新的同源任务
   qLocal.length = 0; qRemote.length = 0; headQ.length = 0;
   for (var kk in warmed) { if (!pool[kk]) warmed[kk] = 0; }
