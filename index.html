@@ -305,10 +305,18 @@ function pumpHead() {
   while (headBusy < 6 && headQ.length) {
     var s = headQ.shift();
     headBusy++;
-    // no-cors：不读内容，只让浏览器把开头这段拉进缓存，之后播放器直接从缓存起播
-    fetch(s, { mode: 'no-cors', headers: { Range: 'bytes=0-400000' }, cache: 'force-cache' })
-      .catch(function () { headDone[s] = 0; })
-      .then(function () { headBusy--; pumpHead(); });
+    var same = s.indexOf('audio/') === 0;      // 自家仓库：同源，可真读进缓存
+    if (same) {
+      fetch(s, { headers: { Range: 'bytes=0-700000' } })
+        .then(function (r) { return r.arrayBuffer(); })
+        .catch(function () { headDone[s] = 0; })
+        .then(function () { headBusy--; pumpHead(); });
+    } else {
+      // 跨域：不读内容，只让浏览器尽量缓存开头一段
+      fetch(s, { mode: 'no-cors', headers: { Range: 'bytes=0-400000' } })
+        .catch(function () { headDone[s] = 0; })
+        .then(function () { headBusy--; pumpHead(); });
+    }
   }
 }
 var curSrc = '';
