@@ -33,16 +33,28 @@ nav a.on{color:#fff;border-bottom:2px solid var(--acc);padding-bottom:3px}
 .tt-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 .tt-lamp{display:flex;align-items:center;gap:6px}.tt-lamp i{width:6px;height:6px;border-radius:50%;background:#555}
 .turntable.playing .tt-lamp i{background:#64f0bc;box-shadow:0 0 12px #64f0bc}
-.tt-stage{height:208px;display:grid;place-items:center;position:relative}
-.disc{width:188px;height:188px;border-radius:50%;position:relative;background:repeating-radial-gradient(circle at center,#17171a 0 2px,#0b0b0d 3px 5px);border:1px solid rgba(255,255,255,.13);box-shadow:0 12px 42px rgba(0,0,0,.5);transition:transform .35s}
-.disc::before{content:"";position:absolute;inset:23px;border-radius:50%;border:1px solid rgba(255,255,255,.1);background:radial-gradient(circle at center,transparent 0 28px,rgba(255,255,255,.035) 29px 30px,transparent 31px)}
-.disc::after{content:"";position:absolute;left:50%;top:50%;width:72px;height:72px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 35% 32%,#fff8,var(--disc) 45%,#131116 100%);box-shadow:0 0 26px color-mix(in srgb,var(--disc),transparent 50%)}
-.disc-hole{position:absolute;z-index:2;left:50%;top:50%;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:#09090b;border:1px solid #fff8}
-.turntable.playing .disc{animation:spin-disc 3.6s linear infinite}
+.tt-stage{height:212px;display:grid;place-items:center;position:relative}
+.tt-ring{width:206px;height:206px;border-radius:50%;padding:3px;position:relative;
+background:conic-gradient(var(--disc) calc(var(--p,0) * 1%), rgba(255,255,255,.07) 0);
+box-shadow:0 0 34px color-mix(in srgb,var(--disc),transparent 78%)}
+.tt-ring::after{content:"";position:absolute;inset:3px;border-radius:50%;background:#0a0a0c}
+.disc{position:absolute;inset:9px;border-radius:50%;z-index:1;overflow:hidden;
+background:radial-gradient(circle at 50% 50%,#141418 0 17%,#0b0b0e 17.5% 100%),
+repeating-radial-gradient(circle at center,rgba(255,255,255,.055) 0 1px,transparent 1px 4px);
+border:1px solid rgba(255,255,255,.12);transition:transform .3s}
+.disc::before{content:"";position:absolute;inset:0;border-radius:50%;
+background:conic-gradient(from 210deg,rgba(255,255,255,.16),transparent 28%,transparent 62%,rgba(255,255,255,.1) 78%,transparent);}
+.disc::after{content:"";position:absolute;left:50%;top:50%;width:74px;height:74px;transform:translate(-50%,-50%);
+border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff6,var(--disc) 52%,color-mix(in srgb,var(--disc),#000 62%) 100%);
+box-shadow:0 0 0 1px rgba(255,255,255,.16),0 0 22px color-mix(in srgb,var(--disc),transparent 55%)}
+.disc-hole{position:absolute;z-index:3;left:50%;top:50%;width:7px;height:7px;transform:translate(-50%,-50%);border-radius:50%;background:#07070a;box-shadow:0 0 0 2px rgba(255,255,255,.22)}
+.turntable.playing .disc{animation:spin-disc 3.4s linear infinite}
 @keyframes spin-disc{to{transform:rotate(360deg)}}
-.tt-arm{position:absolute;width:90px;height:4px;background:linear-gradient(90deg,#bdb7c9,#554e5d);right:38px;top:52px;border-radius:5px;transform:rotate(27deg);transform-origin:right center;transition:transform .25s}
-.tt-arm::after{content:"";position:absolute;right:-3px;top:-5px;width:11px;height:12px;background:var(--disc);border-radius:3px}
-.turntable.playing .tt-arm{transform:rotate(42deg)}
+.tt-arm{position:absolute;right:26px;top:40px;width:104px;height:6px;z-index:4;transform-origin:96% 50%;transform:rotate(24deg);transition:transform .28s}
+.tt-arm i{position:absolute;right:0;top:-1px;width:13px;height:13px;border-radius:50%;background:linear-gradient(160deg,#e8e4f2,#6d6678);box-shadow:0 2px 8px #000a}
+.tt-arm b{position:absolute;left:0;top:0;width:88px;height:6px;border-radius:4px;background:linear-gradient(90deg,#cfc9dd,#8b8496 60%,#5a5464)}
+.tt-arm s{position:absolute;left:-6px;top:-3px;width:16px;height:12px;border-radius:3px;background:var(--disc);text-decoration:none}
+.turntable.playing .tt-arm{transform:rotate(38deg)}
 .tt-info{display:flex;align-items:center;gap:12px;min-width:0}
 .tt-cover{width:42px;height:42px;border-radius:9px;background:linear-gradient(135deg,var(--disc),#17141d);border:1px solid #ffffff24;display:grid;place-items:center;font-size:16px;flex:none}
 .tt-meta{min-width:0;flex:1}.tt-meta b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tt-meta small{display:block;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
@@ -206,7 +218,7 @@ body.abstract .cover{filter:hue-rotate(25deg) saturate(1.3)}
     </div>
     <aside class="turntable" id="turntable" aria-label="电台唱片机">
       <div class="tt-head"><span>芋泥啵啵 · ON AIR</span><span class="tt-lamp"><i></i><span id="tt-status">待机中</span></span></div>
-      <div class="tt-stage"><div class="disc" id="disc"><i class="disc-hole"></i></div><div class="tt-arm"></div></div>
+      <div class="tt-stage"><div class="tt-ring"><div class="disc" id="disc"><i class="disc-hole"></i></div></div><div class="tt-arm"><b></b><i></i><s></s></div></div>
       <div class="tt-info"><div class="tt-cover" id="tt-cover">✦</div><div class="tt-meta"><b id="tt-title">挑一首，开转</b><small id="tt-sub">108 个细分品类 · 先听再挑</small></div></div>
       <div class="tt-progress"><i id="tt-progress"></i></div>
       <div class="tt-controls">
@@ -387,6 +399,8 @@ function bind(el) {
     }
     var p = document.getElementById('tt-progress');
     if (p && el.duration) p.style.width = (el.currentTime / el.duration * 100) + '%';
+    var unit = document.getElementById('turntable');
+    if (unit && el.duration) unit.style.setProperty('--p', (el.currentTime / el.duration * 100).toFixed(2));
   });
   el.addEventListener('ended', function () {
     if (autoAdvance) nextTurntable(1, true);
@@ -535,6 +549,7 @@ function updateTurntable(x, status) {
   if (hint && !hint.dataset.custom) hint.textContent = autoAdvance ? '播完自动接下一首 · 也可手动切歌' : '自动切歌已关 · 手动点上一首/下一首';
   var prog = document.getElementById('tt-progress');
   prog.style.width = curEl && curEl.duration ? (curEl.currentTime / curEl.duration * 100) + '%' : '0%';
+  unit.style.setProperty('--p', curEl && curEl.duration ? (curEl.currentTime / curEl.duration * 100).toFixed(2) : 0);
 }
 function ctxText(n) {
   if (state.group === 'BACKUP') return '仓库备份：已下载进 GitHub 的 ' + BACKUP.length + ' 首，离线也能听（本地文件，不走网络）。';
