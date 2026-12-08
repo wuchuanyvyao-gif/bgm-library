@@ -430,7 +430,12 @@ function attrib(title) { return 'Music: "' + title + '" Kevin MacLeod (incompete
 
 function listFor() {
   var out = [];
-  var cids = state.group === 'BACKUP' ? [] : (state.cat !== 'all' ? [state.cat] : (GROUPS.find(function (g) { return g.id === state.group; }) || {}).cats || []);
+  var q = (state.q || '').trim();
+  var globalSearch = q.length > 0;          // 有搜索词就全站搜，不受当前分类限制
+  var allCids = Object.keys(CATS).sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); });
+  var cids = state.group === 'BACKUP' ? [] :
+    (globalSearch ? allCids :
+     (state.cat !== 'all' ? [state.cat] : (GROUPS.find(function (g) { return g.id === state.group; }) || {}).cats || []));
   if (state.group === 'BACKUP') {
     BACKUP.forEach(function (b, i) {
       out.push({idx: 'B' + (i + 1), cat: '托管', catName: b.src + ' · 仓库备份', title: b.t, len: b.mb + ' MB', bpm: '',
@@ -449,17 +454,17 @@ function listFor() {
       });
     });
   }
-  if (state.cat !== 'all' && state.group !== 'BACKUP') out = out.filter(function (x) { return x.cat === state.cat; });
+  if (!globalSearch && state.cat !== 'all' && state.group !== 'BACKUP') out = out.filter(function (x) { return x.cat === state.cat; });
   if (state.feel) out = out.filter(function (x) { return (x.feel || '').toLowerCase().indexOf(state.feel.toLowerCase()) > -1; });
   if (state.sec) out = out.filter(function (x) {
     if (x.local) return false;
     return state.sec === 's' ? x.sec < 60 : (state.sec === 'm' ? (x.sec >= 60 && x.sec <= 180) : x.sec > 180);
   });
   if (state.q) {
-    var q = state.q.toLowerCase();
+    var ql = state.q.toLowerCase();
     out = out.filter(function (x) {
       var hay = (x.title + ' ' + x.catName + ' ' + x.feel + ' ' + (x.zh || '') + ' ' + x.ins + ' ' + (x.genre || ''));
-      return hay.toLowerCase().indexOf(q) > -1;
+      return hay.toLowerCase().indexOf(ql) > -1;
     });
   }
   return out;
@@ -559,6 +564,7 @@ function updateTurntable(x, status) {
   unit.style.setProperty('--p', curEl && curEl.duration ? (curEl.currentTime / curEl.duration * 100).toFixed(2) : 0);
 }
 function ctxText(n) {
+  if (state.q) return '全站搜索「' + state.q + '」· 命中 ' + n + ' 首（情绪、题材、乐器、曲名都能搜）';
   if (state.group === 'BACKUP') return '仓库备份：已下载进 GitHub 的 ' + BACKUP.length + ' 首，离线也能听（本地文件，不走网络）。';
   var g = GROUPS.find(function (x) { return x.id === state.group; }) || {};
   var c = state.cat !== 'all' ? CATS[state.cat] : null;
