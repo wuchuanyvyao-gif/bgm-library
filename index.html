@@ -271,19 +271,27 @@ var grid = document.getElementById('grid');
 var cards = [], cur = -1, retryT = null, curEl = null;
 var FEELV = {};
 /* ---------- 秒开：预热池 ---------- */
-var pool = {}, inflight = 0, waitq = [];
-function warm(src) {
-  if (pool[src] || curSrc === src) return;
-  if (inflight >= 3) { if (waitq.indexOf(src) < 0) waitq.push(src); return; }
+var pool = {}, inflight = 0, waitq = [], warmed = {};
+function warm(src, priority) {
+  if (!src || warmed[src] || curSrc === src) return;
+  warmed[src] = 1;
+  if (inflight >= 4) { if (priority) waitq.unshift(src); else waitq.push(src); return; }
   inflight++;
   var a = new Audio();
   a.preload = 'auto';
   a.addEventListener('canplay', function () { inflight--; pool[src] = a; drain(); }, { once: true });
-  a.addEventListener('error', function () { inflight--; drain(); }, { once: true });
+  a.addEventListener('error', function () { inflight--; warmed[src] = 0; drain(); }, { once: true });
   a.src = src;
   try { a.load(); } catch (e) { inflight--; }
 }
-function drain() { while (waitq.length && inflight < 3) { var s = waitq.shift(); if (!pool[s]) { warm(s); return; } } }
+function drain() {
+  while (waitq.length && inflight < 4) {
+    var s = waitq.shift();
+    warmed[s] = 0;
+    warm(s);
+    if (inflight >= 4) return;
+  }
+}
 var curSrc = '';
 function bind(el) {
   if (el.__bound) return el;
@@ -363,8 +371,8 @@ function render() {
     var x = view[i];
     c.querySelector('.pbtn').onclick = function (e) { e.stopPropagation(); play(x, c); };
     c.onclick = function (e) { if (e.target.closest('a') || e.target.closest('.cp') || e.target.closest('.more')) return; play(x, c); };
-    c.addEventListener('pointerenter', function () { warm(x.src); });
-    c.addEventListener('touchstart', function () { warm(x.src); }, { passive: true });
+    c.addEventListener('pointerenter', function () { warm(x.src, true); });
+    c.addEventListener('touchstart', function () { warm(x.src, true); }, { passive: true });
     c.querySelector('.cp').onclick = function (e) { e.stopPropagation(); copy(x.attrib, '已复制署名'); };
     c.querySelector('.more').onclick = function (e) { e.stopPropagation(); openModal(x); };
   });
@@ -374,15 +382,18 @@ function render() {
   document.getElementById('more').textContent = '再往下看点（还有 ' + Math.max(0, all.length - state.shown) + ' 首）';
   document.getElementById('ctx').textContent = ctxText(all.length);
   window.__view = view;
-  // 进页面先把前几首预热，点下去就响；再在后台把可见的首屏逐首预载
-  var warmN = Math.min(view.length, 8);
+  // 可见优先预热：谁在你眼前就先把谁备好；进页面先备前 6 首
+  var warmN = Math.min(view.length, 6);
   for (var w = 0; w < warmN; w++) warm(view[w].src);
-  var wi = warmN;
-  clearInterval(window.__warmTimer);
-  window.__warmTimer = setInterval(function () {
-    if (wi >= Math.min(view.length, 28)) { clearInterval(window.__warmTimer); return; }
-    warm(view[wi++].src);
-  }, 1600);
+  if (window.__io) window.__io.disconnect();
+  window.__io = new IntersectionObserver(function (ents) {
+    ents.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      var idx = cards.indexOf(en.target);
+      if (idx >= 0 && window.__view[idx]) warm(window.__view[idx].src, true);
+    });
+  }, { rootMargin: '260px 0px' });
+  cards.forEach(function (c) { window.__io.observe(c); });
 }
 function ctxText(n) {
   if (state.group === 'BACKUP') return '仓库备份：已下载进 GitHub 的 ' + BACKUP.length + ' 首，离线也能听（本地文件，不走网络）。';
