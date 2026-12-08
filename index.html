@@ -715,9 +715,10 @@ function renderCats() {
       refreshRadioList(true); render();
       var c = CATS[state.cat];
       var hint = document.getElementById('tt-hint');
-      if (hint) { hint.dataset.custom = '1'; hint.textContent = c ? ('唱片换成「' + c.n + '」专属款 · ' + c.t.length + ' 首') : '这个大类下的唱片都排好了'; }
-      var c = CATS[state.cat];
-      document.getElementById('tt-hint').textContent = c ? ('唱片换成「' + c.name + '」专属风格') : '唱片跟着当前分类变化';
+      if (hint) {
+        hint.dataset.custom = '1';
+        hint.textContent = c ? ('唱片换成「' + c.n + '」专属款 · ' + c.t.length + ' 首') : '这个大类下的唱片都排好了';
+      }
     };
   });
 }
