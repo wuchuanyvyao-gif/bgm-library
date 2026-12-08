@@ -876,7 +876,7 @@ function renderHeroCats() {
   box.querySelectorAll('[data-hc]').forEach(function (b) { b.onclick = function () { gotoCat(b.getAttribute('data-hc')); }; });
   box.querySelectorAll('[data-hm]').forEach(function (b) { b.onclick = function () { toggleFeel(b.getAttribute('data-hm')); }; });
   var st = document.getElementById('heroStats');
-  if (st) st.textContent = '108 个细分品类 · 864 首位次 · 437 首去重 · 29 首已备份进仓库';
+  if (st) st.textContent = '108 个细分品类 · 864 首位次 · 437 首去重 · 每个分类都有 108 首已备份（点开即秒播）';
 }
 document.getElementById('tt-prev').addEventListener('click', function () { turntableSelect(-1); });
 document.getElementById('tt-next').addEventListener('click', function () { turntableSelect(1); });
