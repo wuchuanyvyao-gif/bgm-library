@@ -292,6 +292,24 @@ function drain() {
     if (inflight >= 4) return;
   }
 }
+/* 只抓开头 400KB：够立刻出声，比整首快十几倍（服务器支持 Range） */
+var headQ = [], headBusy = 0, headDone = {};
+function warmHead(src, priority) {
+  if (!src || headDone[src]) return;
+  headDone[src] = 1;
+  if (priority) headQ.unshift(src); else headQ.push(src);
+  pumpHead();
+}
+function pumpHead() {
+  while (headBusy < 6 && headQ.length) {
+    var s = headQ.shift();
+    headBusy++;
+    fetch(s, { headers: { Range: 'bytes=0-400000' } })
+      .then(function (r) { return r.arrayBuffer(); })
+      .catch(function () { headDone[s] = 0; })
+      .then(function () { headBusy--; pumpHead(); });
+  }
+}
 var curSrc = '';
 function bind(el) {
   if (el.__bound) return el;
@@ -371,8 +389,8 @@ function render() {
     var x = view[i];
     c.querySelector('.pbtn').onclick = function (e) { e.stopPropagation(); play(x, c); };
     c.onclick = function (e) { if (e.target.closest('a') || e.target.closest('.cp') || e.target.closest('.more')) return; play(x, c); };
-    c.addEventListener('pointerenter', function () { warm(x.src, true); });
-    c.addEventListener('touchstart', function () { warm(x.src, true); }, { passive: true });
+    c.addEventListener('pointerenter', function () { warmHead(x.src, true); warm(x.src, true); });
+    c.addEventListener('touchstart', function () { warmHead(x.src, true); warm(x.src, true); }, { passive: true });
     c.querySelector('.cp').onclick = function (e) { e.stopPropagation(); copy(x.attrib, '已复制署名'); };
     c.querySelector('.more').onclick = function (e) { e.stopPropagation(); openModal(x); };
   });
@@ -382,18 +400,19 @@ function render() {
   document.getElementById('more').textContent = '再往下看点（还有 ' + Math.max(0, all.length - state.shown) + ' 首）';
   document.getElementById('ctx').textContent = ctxText(all.length);
   window.__view = view;
-  // 可见优先预热：谁在你眼前就先把谁备好；进页面先备前 6 首
-  var warmN = Math.min(view.length, 6);
-  for (var w = 0; w < warmN; w++) warm(view[w].src);
+  // 可见优先预热：开头 400KB 优先（保证点了立刻出声），前 3 首再补整首
   if (window.__io) window.__io.disconnect();
   window.__io = new IntersectionObserver(function (ents) {
     ents.forEach(function (en) {
       if (!en.isIntersecting) return;
       var idx = cards.indexOf(en.target);
-      if (idx >= 0 && window.__view[idx]) warm(window.__view[idx].src, true);
+      if (idx >= 0 && window.__view[idx]) warmHead(window.__view[idx].src, true);
     });
-  }, { rootMargin: '260px 0px' });
+  }, { rootMargin: '320px 0px' });
   cards.forEach(function (c) { window.__io.observe(c); });
+  var warmN = Math.min(view.length, 3);
+  for (var w = 0; w < warmN; w++) warm(view[w].src);
+  for (var h = 0; h < Math.min(view.length, 12); h++) warmHead(view[h].src, h < 6);
 }
 function ctxText(n) {
   if (state.group === 'BACKUP') return '仓库备份：已下载进 GitHub 的 ' + BACKUP.length + ' 首，离线也能听（本地文件，不走网络）。';
