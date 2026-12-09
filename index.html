@@ -603,6 +603,21 @@ function ctxText(n) {
   return (c ? ('分类 ' + c.n + '（' + c.en + '）· ' + c.tip) : (g.n + '：' + g.d)) + ' · 当前 ' + n + ' 首';
 }
 
+function blobRescue(x, el) {
+  if (el.__rescued) return;
+  el.__rescued = 1;
+  fetch(x.src, { cache: 'force-cache' }).then(function (r) { return r.blob(); }).then(function (b) {
+    if (curEl !== el) return;
+    var at = el.currentTime || 0;
+    el.src = URL.createObjectURL(b);
+    el.load();
+    el.addEventListener('loadedmetadata', function () {
+      try { if (at > 0 && at < (el.duration || 999)) el.currentTime = at; } catch (e) {}
+      el.play().catch(function () {});
+    }, { once: true });
+    toast('网速偏慢，已切成本地整段播放');
+  }).catch(function () {});
+}
 function fallbackPlay(x) {
   if (window.__fbUsed === x.src) return;
   window.__fbUsed = x.src;
@@ -722,8 +737,14 @@ function play(x, card, fromTurntable) {
   });
   clearTimeout(retryT);
   retryT = setTimeout(function () {
-    if (el.readyState < 2 && !el.paused) { el.load(); el.play().catch(function () {}); }
-  }, 6000);
+    // 只有当完全没拿到任何数据时才重新加载（避免打断正在进行的加载）
+    if (el === curEl && el.readyState === 0 && !el.paused) { el.load(); el.play().catch(function () {}); }
+  }, 12000);
+  // 3 秒还没出声：整段下载后本地播放，绕开边下边播的卡顿
+  clearTimeout(window.__blobT);
+  window.__blobT = setTimeout(function () {
+    if (el === curEl && el.readyState < 3 && !el.paused && x.src.indexOf('audio/') === 0) blobRescue(x, el);
+  }, 3000);
   // 原站流式卡住时：自动换成本地已备份的同类曲，保证点了就有声音
   clearTimeout(window.__fbT);
   window.__fbT = setTimeout(function () {
