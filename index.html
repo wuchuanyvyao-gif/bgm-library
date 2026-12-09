@@ -359,7 +359,10 @@ function hushWarm() {
   warmEls = [];
   inLocal = 0; inRemote = 0; headBusy = 0;
 }
+/* 预热已关闭：试听片只有 ~250KB，直接播放最快；预热下载反而会抢带宽、把起播拖慢 */
+var PREWARM = false;
 function warm(src, priority) {
+  if (!PREWARM) return;
   if (!src || pool[src] || curSrc === src || !netOK()) return;
   var local = src.indexOf('audio/') === 0;
   var q = local ? qLocal : qRemote;
@@ -400,6 +403,7 @@ function drainRemote() {
 /* 只抓开头 400KB：供远程流式曲目尽快起播（跨域只能 no-cors） */
 var headQ = [], headBusy = 0, headDone = {};
 function warmHead(src, priority) {
+  if (!PREWARM) return;
   if (!src || headDone[src] || src.indexOf('audio/') === 0) return;
   headDone[src] = 1;
   if (priority) headQ.unshift(src); else headQ.push(src);
