@@ -341,8 +341,26 @@ var FEELV = {};
 /* ---------- 秒开：预热池 ---------- */
 var pool = {}, warmed = {}, curSrc = '';
 var qLocal = [], qRemote = [], inLocal = 0, inRemote = 0;
+var warmEls = [];
+/* 慢网/省流模式不预热：把带宽全留给正在播放的那一首 */
+function netOK() {
+  var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (!c) return true;
+  if (c.saveData) return false;
+  if (c.downlink && c.downlink < 2) return false;
+  return true;
+}
+/* 一按播放就把预热全掐掉，避免和播放抢带宽 */
+function hushWarm() {
+  qLocal.length = 0; qRemote.length = 0; headQ.length = 0;
+  for (var i = 0; i < warmEls.length; i++) {
+    try { warmEls[i].pause(); warmEls[i].removeAttribute('src'); warmEls[i].load(); } catch (e) {}
+  }
+  warmEls = [];
+  inLocal = 0; inRemote = 0; headBusy = 0;
+}
 function warm(src, priority) {
-  if (!src || pool[src] || curSrc === src) return;
+  if (!src || pool[src] || curSrc === src || !netOK()) return;
   var local = src.indexOf('audio/') === 0;
   var q = local ? qLocal : qRemote;
   if (warmed[src] && q.indexOf(src) < 0) return;
@@ -353,6 +371,7 @@ function warm(src, priority) {
 function mk(src, cb) {
   var a = new Audio();
   a.preload = 'auto';
+  warmEls.push(a);
   a.addEventListener('canplay', function () { pool[src] = a; cb(); }, { once: true });
   a.addEventListener('error', function () { warmed[src] = 0; cb(); }, { once: true });
   a.src = src;
@@ -361,7 +380,7 @@ function mk(src, cb) {
 /* 同源（自家托管）通道：并发 4，播放在播时让路 */
 function drainLocal() {
   if (curEl && !curEl.paused) { setTimeout(drainLocal, 1200); return; }
-  while (qLocal.length && inLocal < 4) {
+  while (qLocal.length && inLocal < 2) {
     var s = qLocal.shift();
     if (pool[s]) continue;
     inLocal++;
@@ -371,7 +390,7 @@ function drainLocal() {
 /* 远程（原站流式）通道：并发 2，永远给同源和播放让路 */
 function drainRemote() {
   if (qLocal.length || (curEl && !curEl.paused)) { setTimeout(drainRemote, 1500); return; }
-  while (qRemote.length && inRemote < 2) {
+  while (qRemote.length && inRemote < 1) {
     var s = qRemote.shift();
     if (pool[s]) continue;
     inRemote++;
@@ -527,24 +546,25 @@ function render() {
   // 切换分类时清掉上一组的预热队列，避免慢速远程任务堵住新的同源任务
   qLocal.length = 0; qRemote.length = 0; headQ.length = 0;
   for (var kk in warmed) { if (!pool[kk]) warmed[kk] = 0; }
-  // 可见优先预热：自家托管的整首预载（点了就响），线上流式的只抓开头
+  // 预热：慢网不预热；快网也只备前几张，播放一开就掐掉
   if (window.__io) window.__io.disconnect();
-  window.__io = new IntersectionObserver(function (ents) {
-    ents.forEach(function (en) {
-      if (!en.isIntersecting) return;
-      var idx = cards.indexOf(en.target);
-      if (idx < 0 || !window.__view[idx]) return;
-      var s = window.__view[idx].src;
-      if (s.indexOf('audio/') === 0) warm(s, true); else warmHead(s, true);
-    });
-  }, { rootMargin: '300px 0px' });
-  cards.forEach(function (c) { window.__io.observe(c); });
-  for (var h = 0; h < Math.min(view.length, 8); h++) {
-    var s0 = view[h].src;
-    if (s0.indexOf('audio/') === 0) warm(s0, true); else warmHead(s0, true);
+  if (netOK()) {
+    window.__io = new IntersectionObserver(function (ents) {
+      ents.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var idx = cards.indexOf(en.target);
+        if (idx < 0 || !window.__view[idx]) return;
+        var s = window.__view[idx].src;
+        if (s.indexOf('audio/') === 0) warm(s, true); else warmHead(s, true);
+      });
+    }, { rootMargin: '300px 0px' });
+    cards.forEach(function (c) { window.__io.observe(c); });
+    for (var h = 0; h < Math.min(view.length, 3); h++) {
+      var s0 = view[h].src;
+      if (s0.indexOf('audio/') === 0) warm(s0, true); else warmHead(s0, true);
+    }
+    if (state.group === 'BACKUP') { for (var b = 0; b < Math.min(view.length, 6); b++) warm(view[b].src, true); }
   }
-  // 托管组文件小、同源：首屏整批预载
-  if (state.group === 'BACKUP') { for (var b = 0; b < Math.min(view.length, 16); b++) warm(view[b].src, true); }
 }
 function updateTurntable(x, status) {
   var unit = document.getElementById('turntable');
@@ -601,6 +621,7 @@ function fallbackPlay(x) {
   if (card) play(y, card, true); else playStandalone(y, true);
 }
 function playStandalone(x, shouldPlay) {
+  hushWarm();
   if (curEl) { try { curEl.pause(); } catch (e) {} }
   cur = -1; ttCurrent = x; curSrc = x.src;
   var el = pool[x.src];
@@ -671,6 +692,7 @@ function play(x, card, fromTurntable) {
   if (curEl && curSrc === x.src && !curEl.paused) { curEl.pause(); setPlay(card, false); syncTurntable(x, '暂停中'); document.getElementById('dn').textContent = '暂停了'; return; }
   cards.forEach(function (c) { setPlay(c, false); c.classList.remove('buf'); });
   cur = i;
+  hushWarm();
   if (!fromTurntable) {
     ttList = currentRadioList();
     ttIndex = ttList.findIndex(function (v) { return v.src === x.src; });
